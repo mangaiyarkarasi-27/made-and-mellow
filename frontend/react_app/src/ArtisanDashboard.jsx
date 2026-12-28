@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import './App.css'
-
-const API = '/api'
+import { apiUrl, resolveMediaUrl } from './config/api'
 
 const categories = [
   'POTTERY',
@@ -56,8 +55,8 @@ function ArtisanDashboard({ user, token, onLogout }) {
 
     try {
       const [profileResponse, productsResponse] = await Promise.all([
-        fetch(`${API}/artisans/profile/me/`, { headers }),
-        fetch(`${API}/products/mine/`, { headers }),
+        fetch(apiUrl('/artisans/profile/me/'), { headers }),
+        fetch(apiUrl('/products/mine/'), { headers }),
       ])
 
       const profileData = await profileResponse.json().catch(() => ({}))
@@ -92,7 +91,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
       // Artisan-only endpoint: the backend returns only this artisan's order items.
       setOrdersLoading(true)
       try {
-        const ordersResponse = await fetch(`${API}/orders/artisan/`, { headers })
+        const ordersResponse = await fetch(apiUrl('/orders/artisan/'), { headers })
         const ordersData = await ordersResponse.json().catch(() => [])
 
         if (!ordersResponse.ok) {
@@ -128,7 +127,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
     setMessage('')
 
     try {
-      const response = await fetch(`${API}/artisans/profile/me/`, {
+      const response = await fetch(apiUrl('/artisans/profile/me/'), {
         method: 'PUT',
         headers: {
           ...headers,
@@ -190,7 +189,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
         stock_quantity: Number(productData.stock_quantity),
       }
 
-      const response = await fetch(`${API}/products/create/`, {
+      const response = await fetch(apiUrl('/products/create/'), {
         method: 'POST',
         headers: {
           ...headers,
@@ -256,7 +255,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
       formData.append('alt_text', altText || product.name)
       formData.append('is_primary', isPrimary ? 'true' : 'false')
 
-      const response = await fetch(`${API}/products/${product.id}/images/`, {
+      const response = await fetch(apiUrl(`/products/${product.id}/images/`), {
         method: 'POST',
         headers,
         body: formData,
@@ -292,7 +291,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
 
     try {
       const response = await fetch(
-        `${API}/orders/artisan/items/${item.id}/status/`,
+        apiUrl(`/orders/artisan/items/${item.id}/status/`),
         {
           method: 'PATCH',
           headers: {
@@ -332,7 +331,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
 
   const updateProductStatus = async (product) => {
     try {
-      const response = await fetch(`${API}/products/${product.id}/`, {
+      const response = await fetch(apiUrl(`/products/${product.id}/`), {
         method: 'PATCH',
         headers: {
           ...headers,
@@ -770,7 +769,7 @@ function ArtisanDashboard({ user, token, onLogout }) {
                     return (
                       <article className="artisan-product-row" key={product.id}>
                         {primary ? (
-                          <img src={primary.image} alt={product.name} />
+                          <img src={resolveMediaUrl(primary.image)} alt={product.name} />
                         ) : (
                           <div className="artisan-product-placeholder">✳</div>
                         )}

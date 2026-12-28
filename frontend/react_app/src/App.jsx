@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import ArtisanDashboard from './ArtisanDashboard'
-const API = import.meta.env.VITE_API_BASE_URL || '/api'
+import { apiUrl, resolveMediaUrl } from './config/api'
 
 const categories = [
   { name: 'Pottery', subtitle: 'Made from earth', icon: '◒' },
@@ -109,7 +109,7 @@ const [authLoading, setAuthLoading] = useState(true)
       setLoading(true)
       setError('')
 
-      const data = await request(`${API}/products/`, {}, false)
+      const data = await request(apiUrl('/products/'), {}, false)
 
       setProducts(Array.isArray(data) ? data : data.results || [])
     } catch (err) {
@@ -123,7 +123,7 @@ const [authLoading, setAuthLoading] = useState(true)
     if (!token) return
 
     try {
-      const data = await request(`${API}/cart/`)
+      const data = await request(apiUrl('/cart/'))
       setCart(data)
     } catch {
       setCart(null)
@@ -137,7 +137,7 @@ const [authLoading, setAuthLoading] = useState(true)
     try {
       setMyOrdersLoading(true)
       setMyOrdersError('')
-      const data = await request(`${API}/orders/`)
+      const data = await request(apiUrl('/orders/'))
       setMyOrders(Array.isArray(data) ? data : data.results || [])
     } catch (err) {
       setMyOrdersError(err.message || 'Unable to load your orders.')
@@ -170,7 +170,7 @@ const [authLoading, setAuthLoading] = useState(true)
       setAuthLoading(true)
 
       try {
-        const response = await fetch(`${API}/accounts/me/`, {
+        const response = await fetch(apiUrl('/accounts/me/'), {
           headers: {
             Authorization: `Bearer ${token}`,
           },
@@ -222,7 +222,7 @@ const [authLoading, setAuthLoading] = useState(true)
 
     try {
       const data = await request(
-        `${API}/token/`,
+        apiUrl('/token/'),
         {
           method: 'POST',
           body: JSON.stringify({
@@ -234,7 +234,7 @@ const [authLoading, setAuthLoading] = useState(true)
       )
 
       // Ask Django for the authenticated user's actual role.
-      const userResponse = await fetch(`${API}/accounts/me/`, {
+      const userResponse = await fetch(apiUrl('/accounts/me/'), {
         headers: {
           Authorization: `Bearer ${data.access}`,
         },
@@ -274,7 +274,7 @@ const [authLoading, setAuthLoading] = useState(true)
 
     try {
       await request(
-        `${API}/accounts/register/`,
+        apiUrl('/accounts/register/'),
         {
           method: 'POST',
           body: JSON.stringify(registerData),
@@ -325,7 +325,7 @@ const [authLoading, setAuthLoading] = useState(true)
     }
 
     try {
-      await request(`${API}/cart/add/`, {
+      await request(apiUrl('/cart/add/'), {
         method: 'POST',
         body: JSON.stringify({
           product: product.id,
@@ -346,7 +346,7 @@ const [authLoading, setAuthLoading] = useState(true)
     if (quantity < 1) return
 
     try {
-      await request(`${API}/cart/items/${item.id}/`, {
+      await request(apiUrl(`/cart/items/${item.id}/`), {
         method: 'PATCH',
         body: JSON.stringify({ quantity }),
       })
@@ -360,7 +360,7 @@ const [authLoading, setAuthLoading] = useState(true)
   // REMOVE CART ITEM
   const removeItem = async (item) => {
     try {
-      await request(`${API}/cart/items/${item.id}/remove/`, {
+      await request(apiUrl(`/cart/items/${item.id}/remove/`), {
         method: 'DELETE',
       })
 
@@ -376,7 +376,7 @@ const [authLoading, setAuthLoading] = useState(true)
     setBusy(true)
 
     try {
-      const data = await request(`${API}/orders/create/`, {
+      const data = await request(apiUrl('/orders/create/'), {
         method: 'POST',
         body: JSON.stringify(delivery),
       })
@@ -397,7 +397,7 @@ const [authLoading, setAuthLoading] = useState(true)
     const primary = product.images?.find((image) => image.is_primary)
     const image = primary || product.images?.[0]
 
-    return image?.image || null
+    return resolveMediaUrl(image?.image)
   }
 
   const filteredProducts =
@@ -1081,7 +1081,7 @@ console.log('CURRENT AUTH STATE:', {
 
                       {item.product_image ? (
                         <img
-                          src={item.product_image}
+                          src={resolveMediaUrl(item.product_image)}
                           alt={item.product_name}
                         />
                       ) : (
