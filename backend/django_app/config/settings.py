@@ -11,6 +11,7 @@ Authentication: JWT
 from datetime import timedelta
 from pathlib import Path
 import os
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 
@@ -104,6 +105,10 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+
+    # Media storage (must follow django.contrib.staticfiles)
+    "cloudinary",
+    "cloudinary_storage",
 ]
 
 
@@ -265,11 +270,67 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+
+def resolve_media_storage(debug, env=None):
+    """
+    Determine the default media storage backend and Cloudinary settings.
+
+    Uses Cloudinary when complete credentials or CLOUDINARY_URL are provided.
+    In development (debug=True) without credentials, falls back to local
+    FileSystemStorage. In production (debug=False), missing or incomplete
+    credentials raise ImproperlyConfigured so uploads never fall back to
+    ephemeral local disk.
+    """
+    source = os.environ if env is None else env
+    cloud_name = source.get("CLOUDINARY_CLOUD_NAME", "").strip()
+    api_key = source.get("CLOUDINARY_API_KEY", "").strip()
+    api_secret = source.get("CLOUDINARY_API_SECRET", "").strip()
+    cloudinary_url = source.get("CLOUDINARY_URL", "").strip()
+
+    triad = (cloud_name, api_key, api_secret)
+    has_complete_triad = all(triad)
+    has_partial_triad = any(triad) and not has_complete_triad
+    has_cloudinary_url = bool(cloudinary_url)
+
+    if has_partial_triad and not has_cloudinary_url:
+        raise ImproperlyConfigured(
+            "Incomplete Cloudinary credentials: set CLOUDINARY_CLOUD_NAME, "
+            "CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET (or CLOUDINARY_URL)."
+        )
+
+    if has_complete_triad:
+        return (
+            "cloudinary_storage.storage.MediaCloudinaryStorage",
+            {
+                "CLOUD_NAME": cloud_name,
+                "API_KEY": api_key,
+                "API_SECRET": api_secret,
+                "SECURE": True,
+            },
+        )
+
+    if has_cloudinary_url:
+        return ("cloudinary_storage.storage.MediaCloudinaryStorage", None)
+
+    if not debug:
+        raise ImproperlyConfigured(
+            "Cloudinary credentials are required when DJANGO_DEBUG is False. "
+            "Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and "
+            "CLOUDINARY_API_SECRET (or CLOUDINARY_URL)."
+        )
+
+    return ("django.core.files.storage.FileSystemStorage", None)
+
+
+_DEFAULT_MEDIA_BACKEND, _CLOUDINARY_STORAGE_CONFIG = resolve_media_storage(DEBUG)
+if _CLOUDINARY_STORAGE_CONFIG is not None:
+    CLOUDINARY_STORAGE = _CLOUDINARY_STORAGE_CONFIG
+
 # CompressedStaticFilesStorage serves collectstatic output without requiring a
 # manifest file, so /admin/ keeps working even if collectstatic was not run.
 STORAGES = {
     "default": {
-        "BACKEND": "django.core.files.storage.FileSystemStorage",
+        "BACKEND": _DEFAULT_MEDIA_BACKEND,
     },
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
