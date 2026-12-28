@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import { apiUrl, resolveMediaUrl } from './config/api'
 
@@ -11,6 +11,16 @@ const categories = [
   'STATIONERY',
   'OTHER',
 ]
+
+const buildProductSlug = (name) => {
+  const slugBase = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+  return `${slugBase}-${Date.now()}`
+}
 
 function ArtisanDashboard({ user, token, onLogout }) {
   const [profile, setProfile] = useState(null)
@@ -49,14 +59,15 @@ function ArtisanDashboard({ user, token, onLogout }) {
     Authorization: `Bearer ${token}`,
   }
 
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
+    const dashboardHeaders = { Authorization: `Bearer ${token}` }
     setLoading(true)
     setError('')
 
     try {
       const [profileResponse, productsResponse] = await Promise.all([
-        fetch(apiUrl('/artisans/profile/me/'), { headers }),
-        fetch(apiUrl('/products/mine/'), { headers }),
+        fetch(apiUrl('/artisans/profile/me/'), { headers: dashboardHeaders }),
+        fetch(apiUrl('/products/mine/'), { headers: dashboardHeaders }),
       ])
 
       const profileData = await profileResponse.json().catch(() => ({}))
@@ -91,7 +102,9 @@ function ArtisanDashboard({ user, token, onLogout }) {
       // Artisan-only endpoint: the backend returns only this artisan's order items.
       setOrdersLoading(true)
       try {
-        const ordersResponse = await fetch(apiUrl('/orders/artisan/'), { headers })
+        const ordersResponse = await fetch(apiUrl('/orders/artisan/'), {
+          headers: dashboardHeaders,
+        })
         const ordersData = await ordersResponse.json().catch(() => [])
 
         if (!ordersResponse.ok) {
@@ -115,11 +128,15 @@ function ArtisanDashboard({ user, token, onLogout }) {
     } finally {
       setLoading(false)
     }
-  }
+  }, [token])
 
   useEffect(() => {
-    loadDashboard()
-  }, [token])
+    const fetchDashboard = async () => {
+      await loadDashboard()
+    }
+
+    fetchDashboard()
+  }, [token, loadDashboard])
 
   const updateProfile = async (event) => {
     event.preventDefault()
@@ -176,15 +193,9 @@ function ArtisanDashboard({ user, token, onLogout }) {
     setMessage('')
 
     try {
-      const slugBase = productData.name
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '')
-
       const payload = {
         ...productData,
-        slug: `${slugBase}-${Date.now()}`,
+        slug: buildProductSlug(productData.name),
         price: Number(productData.price),
         stock_quantity: Number(productData.stock_quantity),
       }

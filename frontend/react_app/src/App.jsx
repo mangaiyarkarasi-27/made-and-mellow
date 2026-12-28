@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ArtisanDashboard from './ArtisanDashboard'
 import { apiUrl, resolveMediaUrl } from './config/api'
@@ -12,6 +12,20 @@ const categories = [
   { name: 'Textiles', subtitle: 'Stories in thread', icon: '〰' },
   { name: 'Stationery', subtitle: 'Thoughtful details', icon: '✎' },
 ]
+
+const formatApiError = (data) => {
+  if (typeof data.detail === 'string') {
+    return data.detail || 'Something went wrong.'
+  }
+
+  return (
+    Object.entries(data)
+      .map(([key, value]) =>
+        `${key}: ${Array.isArray(value) ? value.join(', ') : value}`
+      )
+      .join(' | ') || 'Something went wrong.'
+  )
+}
 
 function App() {
   const [products, setProducts] = useState([])
@@ -63,7 +77,7 @@ const [authLoading, setAuthLoading] = useState(true)
     country: 'India',
   })
 
-  const request = async (url, options = {}, auth = true) => {
+  const request = useCallback(async (url, options = {}, auth = true) => {
     const headers = { ...options.headers }
 
     if (options.body) {
@@ -89,37 +103,13 @@ const [authLoading, setAuthLoading] = useState(true)
         setToken('')
       }
 
-      const errorMessage =
-        typeof data.detail === 'string'
-          ? data.detail
-          : Object.entries(data)
-              .map(([key, value]) =>
-                `${key}: ${Array.isArray(value) ? value.join(', ') : value}`
-              )
-              .join(' | ')
-
-      throw new Error(errorMessage || 'Something went wrong.')
+      throw new Error(formatApiError(data))
     }
 
     return data
-  }
+  }, [token])
 
-  const loadProducts = async () => {
-    try {
-      setLoading(true)
-      setError('')
-
-      const data = await request(apiUrl('/products/'), {}, false)
-
-      setProducts(Array.isArray(data) ? data : data.results || [])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const loadCart = async () => {
+  const loadCart = useCallback(async () => {
     if (!token) return
 
     try {
@@ -128,7 +118,7 @@ const [authLoading, setAuthLoading] = useState(true)
     } catch {
       setCart(null)
     }
-  }
+  }, [token, request])
 
   // Load the signed-in customer's order history.
   const loadMyOrders = async () => {
@@ -153,7 +143,39 @@ const [authLoading, setAuthLoading] = useState(true)
   }
 
   useEffect(() => {
-    loadProducts()
+    let cancelled = false
+
+    const fetchProducts = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const response = await fetch(apiUrl('/products/'))
+        const data = await response.json().catch(() => ({}))
+
+        if (!response.ok) {
+          throw new Error(formatApiError(data))
+        }
+
+        if (!cancelled) {
+          setProducts(Array.isArray(data) ? data : data.results || [])
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message)
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+    }
+
+    fetchProducts()
+
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   // Verify the saved access token with Django whenever the session changes.
@@ -207,12 +229,26 @@ const [authLoading, setAuthLoading] = useState(true)
 
   // Only customer accounts should load a shopping cart.
   useEffect(() => {
-    if (token && user?.role === 'CUSTOMER') {
-      loadCart()
-    } else {
-      setCart(null)
+    let cancelled = false
+
+    const syncCart = async () => {
+      if (token && user?.role === 'CUSTOMER') {
+        await loadCart()
+      } else {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            setCart(null)
+          }
+        })
+      }
     }
-  }, [token, user?.role])
+
+    syncCart()
+
+    return () => {
+      cancelled = true
+    }
+  }, [token, user?.role, loadCart])
 
   // LOGIN
   const login = async (event) => {
