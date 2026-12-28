@@ -1,5 +1,5 @@
 [phases.setup]
-nixPkgs = ["...", "pkg-config", "gcc", "mysql80"]
+nixPkgs = ["python312", "python312Packages.pip", "pkg-config", "gcc", "mysql80"]
 
 [phases.install]
 cmds = [
