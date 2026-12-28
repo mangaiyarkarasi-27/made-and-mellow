@@ -1,2 +1,8 @@
 [phases.setup]
-nixPkgs = ["...", "pkg-config", "gcc", "libmysqlclient"]
+aptPkgs = ["...", "pkg-config", "default-libmysqlclient-dev", "build-essential"]
+
+[phases.build]
+cmds = [
+    "pkg-config --modversion mysqlclient",
+    "pkg-config --cflags --libs mysqlclient",
+]
